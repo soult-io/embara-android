@@ -177,11 +177,12 @@ jobs:
           import glob, sys
           import xml.etree.ElementTree as ET
           files = glob.glob("app/build/outputs/androidTest-results/**/TEST-*.xml", recursive=True)
-          suites = [s for f in files for s in ET.parse(f).iter("testsuite")]
-          total = sum(int(s.get("tests") or 0) for s in suites)
-          skipped = sum(int(s.get("skipped") or 0) for s in suites)
-          print(f"instrumented tests: {total - skipped} ran, {skipped} skipped")
-          sys.exit(0 if total > skipped else "::error::No instrumented test ran.")
+          tests = [t for f in files for t in ET.parse(f).iter("testcase")]
+          # Gradle passed, so a recorded failure is a test that a failed assumption (assumeTrue) skipped.
+          skipped = [t for t in tests if any(t.find(tag) is not None for tag in ("skipped", "failure", "error"))]
+          ran = len(tests) - len(skipped)
+          print(f"instrumented tests: {ran} ran, {len(skipped)} skipped")
+          sys.exit(0 if ran else "::error::No instrumented test ran.")
           EOF
 
       - name: Upload test results
