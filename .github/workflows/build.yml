@@ -126,12 +126,11 @@ jobs:
             [ -f "$f" ] && echo "| $(basename $f) | $(du -h $f | cut -f1) |" >> $GITHUB_STEP_SUMMARY
           done
 
-  # Instrumented tests via Gradle Managed Devices (aospAtd) — runs after build, does not block release.
+  # Instrumented tests via Gradle Managed Devices (aospAtd) — on PRs and on push to main, not on tags.
+  # Like check, it runs PR code on a GitHub-hosted runner with no secrets: never add any here.
   instrumented-tests:
     if: >-
-      github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/v') &&
-      github.repository == 'soult-io/embara-android'
-    needs: build
+      !startsWith(github.ref, 'refs/tags/v') && github.repository == 'soult-io/embara-android'
     runs-on: ubuntu-latest
 
     steps:
@@ -170,7 +169,21 @@ jobs:
 
       - name: Run instrumented tests (Gradle Managed Device)
         run: ./gradlew :app:aospAtdDebugAndroidTest -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
-        continue-on-error: true
+
+      # Gradle does not print how many tests ran, so print it, and fail when none did.
+      - name: Check that tests ran
+        run: |
+          python3 - <<'EOF'
+          import glob, sys
+          import xml.etree.ElementTree as ET
+          files = glob.glob("app/build/outputs/androidTest-results/**/TEST-*.xml", recursive=True)
+          tests = [t for f in files for t in ET.parse(f).iter("testcase")]
+          # Gradle passed, so a recorded failure is a test that a failed assumption (assumeTrue) skipped.
+          skipped = [t for t in tests if any(t.find(tag) is not None for tag in ("skipped", "failure", "error"))]
+          ran = len(tests) - len(skipped)
+          print(f"instrumented tests: {ran} ran, {len(skipped)} skipped")
+          sys.exit(0 if ran else "::error::No instrumented test ran.")
+          EOF
 
       - name: Upload test results
         if: always()
