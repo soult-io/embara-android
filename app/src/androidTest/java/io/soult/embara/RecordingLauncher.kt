@@ -12,8 +12,8 @@ class RecordingLauncher<I> : ActivityResultLauncher<I>() {
     var launches = 0
         private set
 
-    override val contract: ActivityResultContract<I, *>
-        get() = throw UnsupportedOperationException("the bridges never read the contract")
+    override fun getContract(): ActivityResultContract<I, *> =
+        throw UnsupportedOperationException("the bridges never read the contract")
 
     override fun launch(input: I, options: ActivityOptionsCompat?) {
         launches++
