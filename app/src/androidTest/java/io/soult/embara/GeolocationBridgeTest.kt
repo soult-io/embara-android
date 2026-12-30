@@ -1,10 +1,10 @@
 package io.soult.embara
 
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -26,6 +26,11 @@ class GeolocationBridgeTest {
 
     private val context get() =
         androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+
+    /** The app's context as if the user had granted nothing, whatever the device says. */
+    private val contextWithoutPermissions get() = object : ContextWrapper(context) {
+        override fun checkPermission(permission: String, pid: Int, uid: Int) = PackageManager.PERMISSION_DENIED
+    }
 
     private val serverHost = "trek.example.com"
 
@@ -111,19 +116,35 @@ class GeolocationBridgeTest {
         assertEquals("https://cdn.trek.example.com", callback.origin)
     }
 
+    /**
+     * onDestroy cancels unconditionally, so with nothing pending a cancel must neither throw nor answer
+     * a prompt that was already answered.
+     */
     @Test
     fun cancelPendingIsSafeWhenNothingIsPending() {
         val bridge = GeolocationBridge(serverHost = { serverHost })
+        val launcher = RecordingLauncher<Array<String>>().apply { installIn(bridge) }
+        bridge.cancelPending()
+
+        val callback = RecordingCallback()
+        bridge.onPrompt(contextWithoutPermissions, "https://trek.example.com", callback)
+        assertEquals("the prompt must be waiting for the user", 1, launcher.launches)
+        assertEquals("a waiting prompt is not answered yet", 0, callback.invocations)
+
         bridge.cancelPending()
         bridge.cancelPending()
-        // No exception is the assertion; onDestroy calls this unconditionally.
-        assertTrue(true)
+
+        assertEquals("the second cancel must not answer again", 1, callback.invocations)
+        assertEquals(false, callback.allow)
     }
 
     @Test
     fun aNullCallbackIsIgnoredRatherThanCrashing() {
         val bridge = GeolocationBridge(serverHost = { serverHost })
-        bridge.onPrompt(context, "https://trek.example.com", null)
-        assertFalse(false)
+        val launcher = RecordingLauncher<Array<String>>().apply { installIn(bridge) }
+
+        bridge.onPrompt(contextWithoutPermissions, "https://trek.example.com", null)
+
+        assertEquals("the user must not be asked when no page can get the answer", 0, launcher.launches)
     }
 }
