@@ -1,0 +1,29 @@
+name: Test integrity embara-android
+
+# Finds tests that cannot fail and tests a PR removes (AGENTIC-61).
+# .github/test-integrity/ is a verbatim copy of _system/test-integrity/ (all but SPEC.md and test/)
+# in nsoult-agentic/agents, commit 69ba76085d9e7e5a80b203625a36ca5170b07712. Do not edit it here: change
+# it there, copy it again and update the commit above.
+# No concurrency group: an `edited` run has the same commit as the run before it, and a cancelled run would
+# stay among the PR's checks as not green.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited] # edited: reads a new `tests-removed: <reason>` line; an earlier failed run stays, push a commit to clear it
+
+permissions:
+  contents: read
+
+jobs:
+  test-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the PR merge commit and its first parent, the base
+          persist-credentials: false
+      - name: Tests that cannot fail, removed tests
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        # Report-only since 2026-12-30: prints findings and passes. Without --report-only a finding fails the job.
+        run: node .github/test-integrity/check.mjs --base HEAD^1 --report-only

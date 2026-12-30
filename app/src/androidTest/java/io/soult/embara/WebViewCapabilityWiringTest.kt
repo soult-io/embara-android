@@ -1,5 +1,6 @@
 package io.soult.embara
 
+import android.content.Intent
 import android.net.Uri
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -111,12 +112,26 @@ class WebViewCapabilityWiringTest {
         assertEquals(false, bridge.onShowFileChooser(targetContext, null, StubParams()))
     }
 
+    /**
+     * onDestroy cancels unconditionally, so with nothing pending a cancel must neither throw nor answer
+     * a file input that was already answered.
+     */
     @Test
     fun cancelPendingIsSafeWhenNothingIsPending() {
         val bridge = FileChooserBridge()
+        RecordingLauncher<Intent>().installIn(bridge)
+        bridge.cancelPending()
+
+        val answers = mutableListOf<Array<Uri>?>()
+        val raised = bridge.onShowFileChooser(targetContext, { answers.add(it) }, StubParams())
+        assertTrue("the chooser must be open", raised)
+        assertEquals("an open chooser is not answered yet", 0, answers.size)
+
         bridge.cancelPending()
         bridge.cancelPending()
-        assertTrue(true)
+
+        assertEquals("the second cancel must not answer again", 1, answers.size)
+        assertNull("a cancelled chooser answers with null", answers.single())
     }
 
     // -- scaffolding --
